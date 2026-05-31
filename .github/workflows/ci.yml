@@ -1,0 +1,32 @@
+name: ci
+
+on: push
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+
+    env:
+      DB_PASSWORD: root
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Copy .env
+        run: cp .env.example .env
+
+      - name: Start containers
+        run: docker compose up -d laravel
+
+      - name: Install dependencies
+        run: docker compose exec -T laravel composer install --no-interaction --prefer-dist
+
+      - name: Generate app key
+        run: docker compose exec -T laravel php artisan key:generate
+
+      - name: PHP CS Fixer
+        run: docker compose exec -T laravel composer pint-test
+
+      - name: PHPStan
+        run: docker compose exec -T laravel composer phpstan

@@ -1,0 +1,89 @@
+services:
+    laravel:
+        container_name: flashcard-laravel
+        build:
+            context: .
+            dockerfile: Dockerfile
+        extra_hosts:
+            - 'host.docker.internal:host-gateway'
+        ports:
+            - '${FORWARD_APP_PORT:-8000}:80'
+        dns:
+          - 1.1.1.1
+          - 8.8.8.8
+        environment:
+            WWWUSER: '1000'
+            LARAVEL_SAIL: 1
+            XDEBUG_MODE: '${SAIL_XDEBUG_MODE:-off}'
+            PHP_IDE_CONFIG: '${PHP_IDE_CONFIG:-}'
+            XDEBUG_CONFIG: '${SAIL_XDEBUG_CONFIG:-client_host=host.docker.internal}'
+        volumes:
+            - '.:/app'
+        networks:
+            - flashcard
+        depends_on:
+            - mysql
+    mysql:
+        container_name: flashcard-mysql
+        image: 'mysql/mysql-server:8.0'
+        environment:
+            MYSQL_ROOT_PASSWORD: '${DB_PASSWORD}'
+            MYSQL_ROOT_HOST: "%"
+            MYSQL_DATABASE: '${DB_DATABASE}'
+            MYSQL_USER: '${DB_USERNAME}'
+            MYSQL_PASSWORD: '${DB_PASSWORD}'
+            MYSQL_ALLOW_EMPTY_PASSWORD: 1
+        volumes:
+            - 'flashcard-mysql:/var/lib/mysql'
+        networks:
+            - flashcard
+        healthcheck:
+            test: [ "CMD", "mysqladmin", "ping", "-p${DB_PASSWORD}" ]
+            retries: 3
+            timeout: 5s
+    phpmyadmin:
+        container_name: flashcard-phpmyadmin
+        image: phpmyadmin/phpmyadmin
+        links:
+            - mysql:mysql
+        ports:
+            - '${FORWARD_PHPMYADMIN_PORT:-8080}:80'
+        environment:
+            MYSQL_USERNAME: "${DB_USERNAME}"
+            MYSQL_ROOT_PASSWORD: "${DB_PASSWORD}"
+            PMA_HOST: mysql
+        networks:
+            - flashcard
+
+    mongo:
+      container_name: flashcard-mongo
+      image: mongo
+      networks:
+        - flashcard
+      volumes:
+        - 'flashcard-mysql:/var/lib/mongodb'
+      environment:
+        MONGO_INITDB_ROOT_USERNAME: "${MONGO_USERNAME}"
+        MONGO_INITDB_ROOT_PASSWORD: "${MONGO_PASSWORD}"
+        MONGO_INITDB_DATABASE: "${MONGO_DATABASE}"
+
+    mongo-express:
+      container_name: flashcard-mongo-express
+      image: mongo-express
+      networks:
+        - flashcard
+      ports:
+        - 8081:8081
+      environment:
+        ME_CONFIG_MONGODB_URL: "mongodb://${MONGO_USERNAME}:${MONGO_PASSWORD}@flashcard-mongo/"
+        ME_CONFIG_BASICAUTH_ENABLED: "true"
+        ME_CONFIG_BASICAUTH_USERNAME: "${MONGO_USERNAME}"
+        ME_CONFIG_BASICAUTH_PASSWORD: "${MONGO_PASSWORD}"
+      depends_on:
+        - mongo
+networks:
+    flashcard:
+        driver: bridge
+volumes:
+    flashcard-mysql:
+        driver: local
